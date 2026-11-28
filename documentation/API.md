@@ -1,0 +1,205 @@
+# API Reference
+
+Everything is in the global namespace (a `Blokk` namespace is planned; see [Roadmap](Roadmap.md)). Include `<BlokkLite.hpp>`.
+
+## Contents
+- [Types](#types)
+- [Engine](#engine)
+- [GameObject](#gameobject)
+- [Function pointer types](#function-pointer-types)
+- [Internal types](#internal-types)
+
+---
+
+## Types
+
+### `vec2`
+```cpp
+struct vec2 {
+    float x, y;
+    bool operator==(const vec2&) const;   // exact float comparison
+    void operator+=(const vec2);
+};
+```
+A 2D float vector, used for positions and velocities. Velocity is in **pixels per second**.
+
+### `Rect`
+```cpp
+struct Rect {
+    int x, y;   // offset of the hitbox's top-left corner from the object's position
+    int w, h;   // width and height
+};
+```
+Used for hitboxes. `x`/`y` are offsets, not world coordinates.
+
+### `ObjectCreationData`
+```cpp
+struct ObjectCreationData {
+    const vec2 position = { 0, 0 };
+    const vec2 velocity = { 0, 0 };
+    const uint32_t frameNumber = UINT32_MAX;
+    const std::string animationName{ };
+};
+```
+Starting state of a new object. Use designated initializers **in this order**. `animationName` may be empty (no animation). An unknown name is treated as "no animation".
+
+### `Handle<Container>`
+```cpp
+template <typename Container>
+struct Handle {
+    Container* data;  uint32_t idx;
+    void Set(Container&, uint32_t);   void SetIdx(uint32_t);
+    bool IsValid();                   // data != nullptr && idx != UINT32_MAX
+    auto& get() const;                // (*data)[idx]
+};
+```
+Internal: a reference to one element of an engine array. Most users never touch it.
+
+---
+
+## Engine
+
+The central manager. Owns object data, animations and sounds.
+
+```cpp
+Engine engine{};
+```
+
+### Lifetime
+
+| Member | Description |
+|---|---|
+| `Engine()` | Starts the audio engine and registers itself as the active engine. Throws `std::runtime_error` if audio can't start. |
+| `~Engine()` | Unloads sounds and animations and shuts the audio engine down. |
+
+Only one `Engine` should exist. Don't copy or move it.
+
+### Frame
+
+| Member | Description |
+|---|---|
+| `void ExecuteFrame()` | Runs one full frame: movement, collisions, `BeginDrawing()`, animation advance, rendering, `EndDrawing()`. Call once per loop iteration. |
+
+### Sounds
+
+| Member | Description |
+|---|---|
+| `void LoadSound(const std::filesystem::path& path, const std::string& name, uint32_t maxConcurrentInstances = 1)` | Decodes the file and creates a pool of `maxConcurrentInstances` copies. Does nothing if `name` already exists or the count is 0. Throws if the file can't be loaded. |
+| `void PlaySoundEffect(const std::string& name, float volume = 100.0f)` | Plays the next instance in the pool, restarting it. `volume` is a percentage (100 = normal). Throws if `name` isn't loaded. |
+| `void StopSound(const std::string& name)` | Stops all instances of the sound. Unknown names are ignored. |
+| `void ClearSounds()` | Unloads all sounds. Called automatically by the destructor. |
+
+### Animations
+
+Must be called after `InitWindow()` (textures need the OpenGL context).
+
+| Member | Description |
+|---|---|
+| `void CreateAnimation(const std::vector<std::filesystem::path>& paths, const std::string& name)` | Creates an animation and loads every file as a frame, in order. Does nothing if `name` exists. Throws if the window isn't ready or a file fails (nothing is left half-created). |
+| `void CreateEmptyAnimation(const std::string& name)` | Creates an animation with no frames. Does nothing if `name` exists. |
+| `void AddAnimationFrame(const std::string& name, const std::filesystem::path& path)` | Loads a file and appends it as the last frame. Throws if the animation doesn't exist, the window isn't ready, or the file fails. |
+| `void ClearAnimations()` | Unloads all frames and removes all animations. Objects using them must be given a new animation. Called automatically by the destructor. |
+| `uint32_t GetAnimationIndex(const std::string& name) const` | Index of the animation, or `UINT32_MAX` if there is none. |
+| `uint32_t GetAnimationFrameCount(uint32_t animationIndex) const` | Number of frames, or 0 if the index is invalid. |
+| `const std::vector<std::vector<Texture2D>>& GetAnimations() const` | Read-only access to all loaded frames (raylib textures). |
+
+---
+
+## GameObject
+
+A handle to one object stored in the engine. Subclass it to attach behavior.
+
+```cpp
+GameObject(ObjectCreationData& creationData);
+```
+
+Registers the object with the active engine. The `Engine` must exist first.
+
+### Position and velocity
+
+| Member | Description |
+|---|---|
+| `void SetPosition(vec2 pos)` | Sets the position (top-left of the sprite, pixels). |
+| `vec2 GetPosition()` | Current position. |
+| `void SetVelocity(vec2 vel)` | Sets the velocity in pixels per second. |
+| `vec2 GetVelocity()` | Current velocity. |
+
+### Collision
+
+| Member | Description |
+|---|---|
+| `void SetCollisionRect(Rect& rect)` | Gives the object a hitbox. Updates the hitbox if one already exists. |
+| `void SetCollisionFunction(CollisionFunctionPtr func)` | Sets the callback run when this object collides. Pass `nullptr` to clear. |
+| `void RunCollisionFunction(GameObject* obj)` | Called by the engine. Runs the collision callback with the other object. |
+
+### Animation
+
+| Member | Description |
+|---|---|
+| `void SetAnimation(const std::string& name)` | Selects an animation by name. Throws `std::runtime_error` if it doesn't exist. Resets to frame 0 if the current frame is out of range. |
+| `void SetFrameNumber(uint32_t num)` | Sets the frame. Ignored if the frame doesn't exist in the current animation. |
+
+### Update callback
+
+| Member | Description |
+|---|---|
+| `void SetUpdateFunction(UpdateFunctionPtr func)` | Sets a per-frame callback receiving the delta time in seconds. Pass `nullptr` to clear. |
+| `void RunUpdateFunction(float delta)` | Called by the engine. |
+
+---
+
+## Function pointer types
+
+```cpp
+using UpdateFunctionPtr    = void (GameObject::*)(float delta);
+using CollisionFunctionPtr = void (GameObject::*)(GameObject& other);
+```
+
+For a derived class member function, cast when registering:
+
+```cpp
+SetUpdateFunction(static_cast<UpdateFunctionPtr>(&MyObject::Update));
+```
+
+---
+
+## Internal types
+
+These are public in the headers but intended for engine internals.
+
+### `ObjectIndexesData`
+See [Architecture §3](Architecture.md#index-table).
+
+### `AnimationData`
+```cpp
+struct AnimationData { ObjectID AnimationNumber; ObjectID FrameNumber; };
+```
+
+### `CoordinateTree2D<Type>`
+A grid-keyed container used for collision chunks: a vector of groups plus a hash map from `vec2` chunk coordinates to group index.
+
+| Member | Description |
+|---|---|
+| `void CreateNewGroup(vec2 coords)` / `(vec2, std::vector<Type>)` | Creates a group at the coordinates (optionally with items). |
+| `void AddItem(const vec2& coords, Type val)` / `AddItem(uint32_t groupIdx, Type val)` | Adds an item to a group, reusing a freed slot if available. |
+| `void AddItems(const vec2& coords, const std::vector<Type>&)` | Adds several items. |
+| `std::vector<Type>& GetGroup(uint32_t groupIdx)` / `GetGroup(vec2 coords)` | The items of a group (a shared empty vector if it doesn't exist). |
+| `Type& GetItem(const vec2& coords, uint32_t idx)` | One item. |
+| `uint32_t GetIndexOfGroup(const vec2& coords)` | Group index or `UINT32_MAX`. |
+| `bool Contains(vec2 coords)` | Does the group exist. |
+| `void RemoveItem(const vec2& coords, uint32_t idx)` / `RemoveItemFromGroup(uint32_t groupIdx, uint32_t idx)` | Marks a slot free for reuse. |
+| `const auto& GetGroupMap()` | The coordinate → group-index map. |
+| `void Clear()` | Removes all groups. |
+
+---
+
+## Conventions
+
+| Topic | Convention |
+|---|---|
+| Units | Pixels; velocity in pixels per second; delta time in seconds |
+| Origin | Top-left of the window, Y increases downward (raylib) |
+| Object position | Top-left of the sprite |
+| Hitbox | `Rect` offset and size relative to the object position |
+| Errors | `std::runtime_error` |
+| Threading | Single-threaded; call from the main thread |
