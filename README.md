@@ -1,5 +1,8 @@
-# Blokk Lite
-
+             # Blokk Lite
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
+![Status: early development](https://img.shields.io/badge/status-early%20development-orange.svg)
+[![Discord](https://img.shields.io/badge/chat-Discord-5865F2.svg)](https://discord.gg/3HRxs3PWu)
 Blokk Lite is a beginner-friendly **2D game engine** written in **C++20**. It keeps the API small (a handful of functions per system) while storing and processing game data in a fast, data-oriented way.
 
 > **Status: early development (pre-release).** The API changes between commits. See [Known Issues](documentation/KnownIssues.md) before building a game on it.
