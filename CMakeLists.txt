@@ -8,6 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(vendor/raylib)
 add_subdirectory(vendor/xsimd)
+add_subdirectory(vendor/spdlog)
 
 # Gather all source files in src/
 file(GLOB_RECURSE SOURCES "src/*.cpp")
@@ -21,11 +22,13 @@ target_include_directories(BlokkLite PUBLIC
     src
     vendor/miniaudio
     vendor/tsl
+    vendor/rlgl
 )
 
 # Link libraries
 target_link_libraries(BlokkLite PUBLIC 
     raylib
     xsimd
+    spdlog::spdlog
 )
 

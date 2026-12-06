@@ -13,7 +13,8 @@ Engine::Engine()
     }
 
     // Set this engine instance as the active one for handles/objects
-    GameObject::EngineInstance = this;
+    GameObject<ObjectType::Dynamic>::EngineInstance = this;
+    GameObject<ObjectType::Static>::EngineInstance = this;
 }
 
 // Destructor (Uninitializes the AudioEngine, cleans up all the sounds)
@@ -27,6 +28,9 @@ Engine::~Engine()
 
     // Uninitialize the engine itself
     ma_engine_uninit(&m_AudioEngine);
+
+    // Make sure that every object has been deleted (or else there will be bugs)
+
 }
 
 // Loads a sound from a filepath
@@ -35,6 +39,15 @@ void Engine::LoadSound(const std::filesystem::path& path, const std::string& nam
     if (m_SoundNames.contains(name) || maxConcurrentInstances == 0)
         return; // Already loaded or doesn't have to load
 
+    ma_sound sound;
+    ma_uint32 flags = MA_SOUND_FLAG_DECODE;
+
+    // Load the first sound
+    if (ma_sound_init_from_file(&m_AudioEngine, path.string().c_str(), flags, nullptr, nullptr, &sound) != MA_SUCCESS) {
+        auto err_str = std::format("Blokk Error: Failed to load audio file at path: {}", path.string());
+        throw std::runtime_error(err_str);
+    }
+
     uint32_t idx = static_cast<uint32_t>(m_Sounds.size());
     m_SoundNames[name] = idx;
 
@@ -42,17 +55,9 @@ void Engine::LoadSound(const std::filesystem::path& path, const std::string& nam
     std::vector<ma_sound>& soundInstances = m_Sounds[m_SoundNames[name]];
     soundInstances.resize(maxConcurrentInstances);
 
-    ma_uint32 flags = MA_SOUND_FLAG_DECODE;
-
-    // Load the first sound
-    if (ma_sound_init_from_file(&m_AudioEngine, path.string().c_str(), flags, nullptr, nullptr, &soundInstances[0]) != MA_SUCCESS) {
-        auto err_str = std::format("Blokk Error: Failed to load audio file at path: {}", path.string());
-        throw std::runtime_error(err_str);
-    }
-
     // Copy the sound into the other slots
-    for (uint32_t i = 1; i < maxConcurrentInstances; i++) {
-        ma_sound_init_copy(&m_AudioEngine, &soundInstances[0], flags, nullptr, &soundInstances[i]);
+    for (uint32_t i = 0; i < maxConcurrentInstances; i++) {
+        ma_sound_init_copy(&m_AudioEngine, &sound, flags, nullptr, &soundInstances[i]);
     }
 
     // Add it all at once

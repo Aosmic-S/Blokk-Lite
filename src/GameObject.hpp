@@ -8,65 +8,96 @@
 #include "Types.hpp"
 #include "Engine.hpp"
 
-class GameObject;
+template <ObjectType ObjectType_>
+concept RegisteredObjectTypes = ObjectType_ == ObjectType::Static || ObjectType_ == ObjectType::Static;
 
-using FloatHandle = Handle<std::vector<float>>;
-using uIntHandle = Handle<std::vector<uint32_t>>;
-using RectHandle = Handle<std::vector<Rect>>;
-using IndexesDataHandle = Handle<std::vector<ObjectIndexesData>>;
-
-using UpdateFunctionPtr = void(GameObject::*)(float delta);
-using CollisionFunctionPtr = void(GameObject::*)(GameObject& Object);
-
+template <ObjectType ObjectType_>
+	requires RegisteredObjectTypes<ObjectType_>
 class GameObject
 {
 
+using UpdateFunctionPtr = void(GameObject<ObjectType_>::*)(float delta);
+using CollisionFunctionPtr = void(GameObject<ObjectType_>::*)(GameObject& Object);
+using RectHandle = Handle<std::vector<Rect>>;
+
 private:
-	inline static Engine* EngineInstance = nullptr; // The Engine that owns this object (set by the Engine when it creates the object)
+	// The engine that currently owns all the objects. Set by the engine in its constructor
+	inline static Engine* EngineInstance = nullptr; 
 
-	FloatHandle XVelocity;
-	FloatHandle YVelocity;
-
-	FloatHandle XPosition;
-	FloatHandle YPosition;
-
-	uIntHandle FrameNumber;
-	uIntHandle AnimationNumber;
-
+	ObjectID ID;
 	RectHandle CollisionRect;
-	IndexesDataHandle EngineIndexesData;
+	ObjectType Type = ObjectType_;
 
 	UpdateFunctionPtr UpdateFunction = nullptr;
 	CollisionFunctionPtr CollisionFunction = nullptr;
 
+	ObjectData<ObjectType_>* Data;
+
 public:
 	friend class Engine;
 
+
+	// Delete Copy Constructor & Copy Assignment
+	GameObject(const GameObject&) = delete;
+	GameObject& operator=(const GameObject&) = delete;
+
+	// Delete Move Constructor & Move Assignment
+	GameObject(GameObject&&) = delete;
+	GameObject& operator=(GameObject&&) = delete;
+
+
 	GameObject(ObjectCreationData& creationData) {
+		if (EngineInstance == nullptr) {
+			throw std::runtime_error("Blokk Error: Engine not created before creating GameObject");
+		}
+
+		Type = creationData.type;
 		EngineInstance->AddObject(creationData, this);
+
+
+		if constexpr (ObjectType_ == ObjectType::Static) {
+			Data = &EngineInstance->m_StaticData;
+		}
+		else if constexpr (ObjectType_ == ObjectType::Dynamic) {
+			Data = &EngineInstance->m_DynamicData;
+		}
 	}
 
-	void SetVelocity(vec2 vel) {
-		XVelocity.get() = vel.x;
-		YVelocity.get() = vel.y;
+
+	inline void SetVelocity(const vec2 _vel) {
+		uint32_t idx = GetIdx;
+		data.XVelocities[idx] = _vel.x;
+		data.YVelocities[idx] = _vel.y;
 	}
 
 	[[nodiscard]] inline vec2 GetVelocity() {
-		return vec2(XVelocity.get(), YVelocity.get());
+		uint32_t idx = GetIdx();
+		return vec2(data.XVelocities[idx], data.YVelocities[idx]);
+	}
+	[[nodiscard]] inline vector2<float&> GetVelocityRef() {
+		uint32_t idx = GetIdx();
+		return vector2<float&>(data.XVelocities[idx], data.YVelocities[idx]);
 	}
 
-	void SetPosition(vec2 pos) {
-		XPosition.get() = pos.x;
-		YPosition.get() = pos.y;
+
+	void SetPosition(const vec2 _pos) {
+		uint32_t idx = GetIdx();
+		data.XPositions[idx] = _pos.x;
+		data.YPositions[idx] = _pos.y;
 	}
 
 	[[nodiscard]] inline vec2 GetPosition() {
-		return vec2(XPosition.get(), YPosition.get());
+		uint32_t idx = GetIdx();
+		return vec2(data.XPositions[idx], data.YPositions[idx]);
+	}
+	[[nodiscard]] inline vector2<float&> GetPositionRef() {
+		uint32_t idx = GetIdx();
+		return vector2<float&>(data.XPositions[idx], data.YPositions[idx]);
 	}
 
 	// Collisions -------------------------------------
 
-	void SetCollisionRect(Rect& rect) {
+	void SetCollisionRect(const Rect& rect) {
 		if (CollisionRect.IsValid()) {
 			// Set the var
 			CollisionRect.get() = rect;	
@@ -82,21 +113,12 @@ public:
 	// Sets the frame of the current animation. Does nothing if the frame doesn't exist in the current animation
 	// (or if the object has no animation yet)
 	void SetFrameNumber(uint32_t num) {
-		if (EngineInstance == nullptr)
-			return;
-
-		// A frame number must be less than the number of frames in the animation
-		if (num >= EngineInstance->GetAnimationFrameCount(AnimationNumber.get()))
-			return;
-
-		FrameNumber.get() = num;
+		Data.FrameNumbers[GetIdx()] = num;
 	}
 
 	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation)
-	void SetAnimation(const std::string& name) {
-		if (EngineInstance == nullptr)
-			return;
-
+	void SetAnimation(const std::string& name) 
+	{
 		// Look up the name in the Engine to get the animation's index
 		const uint32_t animationIndex = EngineInstance->GetAnimationIndex(name);
 		if (animationIndex == UINT32_MAX) {
@@ -133,5 +155,15 @@ public:
 		if (UpdateFunction != nullptr) {
 			(this->*UpdateFunction)(delta);
 		}
+	}
+
+	// Helpers ---------------------------------------------------
+
+	[[nodiscard]] inline uint32_t GetIdx() {
+		return EngineInstance->m_DynamicObjectLocations[ID].idx;
+	}
+	
+	[[nodiscard]] inline ObjectType GetType() {
+		return ObjectType_;
 	}
 };
