@@ -22,14 +22,20 @@
 struct Vector2Hash
 {
     [[nodiscard]] inline
-        uint32_t operator()(const vec2& Coord) const noexcept
+        uint64_t operator()(const ivec2& Coord) const noexcept
     {
-        return
-            (static_cast<uint64_t>(static_cast<uint32_t>(Coord.x)) << 32) |
-            static_cast<uint32_t>(Coord.y);
+        // 1. Convert float to signed int32
+        int32_t ix = static_cast<int32_t>(Coord.x);
+        int32_t iy = static_cast<int32_t>(Coord.y);
+
+        // 2. Reinterpret bits as unsigned 32-bit (prevents sign extension)
+        uint64_t ux = static_cast<uint32_t>(ix);
+        uint64_t uy = static_cast<uint32_t>(iy);
+
+        // 3. Cleanly pack into 64 bits
+        return (ux << 32) | uy;
     }
 };
-
 
 
 template <typename Type>
@@ -38,7 +44,7 @@ class CoordinateTree2D
 
 private:
     std::vector<std::vector<Type>> Data; // Contains a vector of references to vectors of Type, where each reference corresponds to a group of items
-    tsl::robin_map<vec2, uint32_t, Vector2Hash> GroupNames; // Contains a mapping from group coordinates to the index of the corresponding vector in 'data'
+    tsl::robin_map<ivec2, uint32_t, Vector2Hash> GroupNames; // Contains a mapping from group coordinates to the index of the corresponding vector in 'data'
     std::vector<std::vector<uint32_t>> FreeIdxs; // Contains a vector of vectors of free indices for each group, where each inner vector corresponds to a group and contains the indices of items that have been removed and can be reused
     std::vector<uint32_t> FreeIdxSize; // Contains the number of free indices for each group, where each element corresponds to a group and contains the number of items that have been removed and can be reused
 
@@ -56,7 +62,7 @@ public: // Allow full access to data
     }
 
     [[nodiscard]] inline
-        Type& GetItem(const vec2& GroupCoords, uint32_t Idx) {
+        Type& GetItem(const ivec2& GroupCoords, uint32_t Idx) {
         auto It = GroupNames.find(GroupCoords);
         if (It != GroupNames.end()) {
             return Data[It->second][Idx];
@@ -77,7 +83,7 @@ public: // Allow full access to data
     }
 
     [[nodiscard]] inline
-    std::vector<Type>& GetGroup(const vec2 coords) {
+    std::vector<Type>& GetGroup(const ivec2 coords) {
         if (auto It = GroupNames.find(coords); It != GroupNames.end()) {
             return Data[It->second];
         }
@@ -88,7 +94,7 @@ public: // Allow full access to data
 
 
     // Add a value to a group
-    void AddItem(const vec2& GroupCoords, Type Val)
+    void AddItem(const ivec2& GroupCoords, Type Val)
     {
         auto It = GroupNames.find(GroupCoords);
         if (It == GroupNames.end()) return;
@@ -127,7 +133,7 @@ public: // Allow full access to data
 
     // Add a vector of items to a group
     void AddItems(
-        const vec2& GroupCoords,
+        const ivec2& GroupCoords,
         const std::vector<Type>& Items
     ) {
         auto It = GroupNames.find(GroupCoords);
@@ -156,7 +162,7 @@ public: // Allow full access to data
     }
 
     // Create a new group with empty vectors
-    void CreateNewGroup(const vec2 GroupCoords)
+    void CreateNewGroup(const ivec2 GroupCoords)
     {
         uint32_t Idx = static_cast<uint32_t>(Data.size());
 
@@ -168,7 +174,7 @@ public: // Allow full access to data
 
     // Create a new group with initial values
     void CreateNewGroup(
-        const vec2 GroupCoords,
+        const ivec2 GroupCoords,
         std::vector<Type> values
     ) {
         uint32_t Idx = static_cast<uint32_t>(Data.size());
@@ -181,7 +187,7 @@ public: // Allow full access to data
 
     // Remove an item from a group using group coordinates
     void RemoveItem(
-        const vec2& GroupCoords,
+        const ivec2& GroupCoords,
         uint32_t Idx
     ) {
         // Find the group index using the coordinates
@@ -212,7 +218,7 @@ public: // Allow full access to data
 
 
     [[nodiscard]] 
-        uint32_t GetIndexOfGroup(const vec2& GroupCoords) {
+        uint32_t GetIndexOfGroup(const ivec2& GroupCoords) {
         // Find the group index using the coordinates
         const auto It = GroupNames.find(GroupCoords);
 
@@ -223,7 +229,7 @@ public: // Allow full access to data
         return UINT32_MAX; // Safe fallback index
     }
 
-    [[nodiscard]] inline bool Contains(const vec2 coord) {
+    [[nodiscard]] inline bool Contains(const ivec2 coord) {
         return GroupNames.contains(coord);
     }
 };

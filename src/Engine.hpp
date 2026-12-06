@@ -17,15 +17,15 @@
 
 using ObjectID = uint32_t;
 
+template <ObjectType ObjectType_>
 class GameObject;
 
-struct ObjectIndexesData
-{
-    GameObject* ObjectInstance = nullptr;
-    ObjectID collisionRect = UINT32_MAX;
-    ObjectID position = UINT32_MAX;
-    ObjectID velocity = UINT32_MAX;
-    ObjectID animationData = UINT32_MAX;
+
+struct ObjectLocation {
+    ObjectID collisionRectIdx;
+    ObjectID instanceIdx;
+    ObjectID idx;
+    ObjectType type;
 };
 
 struct AnimationData {
@@ -33,11 +33,39 @@ struct AnimationData {
     ObjectID FrameNumber = UINT32_MAX;
 };
 
+
+template<ObjectType objType>
+[[nodiscard]] inline GameObject<objType>& GetObjectInstance(ObjectLocation& _data);
+
+template <ObjectType ObjectType_>
+struct ObjectData {};
+
+struct ObjectData<ObjectType::Dynamic> {
+    std::vector<float> XPositions;
+    std::vector<float> YPositions;
+
+    std::vector<float> XVelocities;
+    std::vector<float> YVelocities;
+
+    std::vector<uint32_t> FrameNumbers;
+    std::vector<uint32_t> AnimationNumbers;
+};
+struct ObjectData<ObjectType::Static> {
+    std::vector<float> XPositions;
+    std::vector<float> YPositions;
+
+    std::vector<uint32_t> FrameNumbers;
+    std::vector<uint32_t> AnimationNumbers;
+};
+
+
+
 class Engine
 {
 
 private:
-    friend class GameObject;
+    friend class GameObject<ObjectType::Static>;
+    friend class GameObject<ObjectType::Dynamic>;
 
     // Collisions
     const uint32_t CollisionChunkSize = 1024;
@@ -46,10 +74,10 @@ private:
 
     // Sound
     ma_engine m_AudioEngine;
-    std::unordered_map<std::string, uint32_t> m_SoundNames;
+    tsl::robin_map<std::string, uint32_t> m_SoundNames;
     std::vector<std::vector<ma_sound>> m_Sounds;
-    std::unordered_map<uint32_t, uint32_t> m_SoundPoolSizes;
-    std::unordered_map<uint32_t, uint32_t> m_CurrentInstanceIndex;
+    tsl::robin_map<uint32_t, uint32_t> m_SoundPoolSizes;
+    tsl::robin_map<uint32_t, uint32_t> m_CurrentInstanceIndex;
 
     // Animations
     // An animation is a list of frames (raylib textures). m_Animations[AnimationIndex][FrameIndex]
@@ -57,31 +85,47 @@ private:
     tsl::robin_map<std::string, uint32_t> m_AnimationNames;
     std::vector<std::vector<Texture2D>> m_Animations; // Frames for each animation
     std::vector<uint32_t> m_AnimationSizes; // The number of frames in each animation
-    std::vector<uint32_t> m_AnimationNumbers;
-    std::vector<uint32_t> m_FrameNumbers;
     uint32_t m_AnimationCount = 0; // How many animations have been created
 
     // Object data
-    std::vector<float> m_XVelocities;
-    std::vector<float> m_YVelocities;
-    std::vector<float> m_XPositions;
-    std::vector<float> m_YPositions;
+    ObjectData<ObjectType::Static> m_StaticData{};
+    ObjectData<ObjectType::Dynamic> m_DynamicData{};
 
     // Index data
-    std::vector<ObjectIndexesData> m_ObjectLocationData;
+    std::vector<ObjectLocation> m_DynamicObjectLocations;
+    std::vector<ObjectLocation> m_StaticObjectLocations;
+    std::vector<GameObject<ObjectType::Dynamic>*> m_DynamicObjectInstances;
+    std::vector<GameObject<ObjectType::Static>*> m_StaticObjectInstances;
     uint32_t m_ObjectCount = 0;
+    uint32_t m_DynamicObjectCount = 0;
+    uint32_t m_StaticObjectCount = 0;
     double m_DeltaTime = 0.0f;
 
     void RunCollisions();
     void RenderFrame();
 
-    void AddObject(ObjectCreationData& creationData, GameObject* object);
+    template <ObjectType ObjectType_>
+    void AddObjectFn(ObjectCreationData& creationData, GameObject<ObjectType_>* object);
     void RegisterCollisionRect(Rect& rect, GameObject* object);
-    void RemoveObject();
+
+    template <ObjectType ObjectType_>
+    void RemoveObjectFn(ObjectID _id);
+
+    // Helpers
+    template<ObjectType objType>
+    friend GameObject<objType>& GetObjectInstance(ObjectLocation& _data);
 
 public:
     Engine();
     ~Engine();
+
+    // Delete Copy Constructor & Copy Assignment
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+
+    // Delete Move Constructor & Move Assignment
+    Engine(Engine&&) = delete;
+    Engine& operator=(Engine&&) = delete;
 
     void ExecuteFrame() 
     {
