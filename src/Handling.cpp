@@ -91,7 +91,7 @@ void Engine::AddStaticObject(ObjectCreationData& creationData, GameObject<Object
 	float y = creationData.position.y;
 	m_StaticData.XPositions.push_back(x);
 	m_StaticData.YPositions.push_back(y);
-	m_StaticData.FrameNumbers.push_back(0);
+	m_StaticData.FrameNumbers.push_back(creationData.frameNumber);
 
 	if (creationData.animationName.empty()) {
 		m_StaticData.AnimationNumbers.push_back(UINT32_MAX);

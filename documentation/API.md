@@ -26,8 +26,8 @@ A 2D float vector, used for positions and velocities. Velocity is in **pixels pe
 ### `Rect`
 ```cpp
 struct Rect {
-    int x, y;   // offset of the hitbox's top-left corner from the object's position
-    int w, h;   // width and height
+    float x, y;   // offset of the hitbox's top-left corner from the object's position
+    float w, h;   // width and height
 };
 ```
 Used for hitboxes. `x`/`y` are offsets, not world coordinates.
@@ -72,13 +72,20 @@ Engine engine{};
 | `Engine()` | Starts the audio engine and registers itself as the active engine. Throws `std::runtime_error` if audio can't start. |
 | `~Engine()` | Unloads sounds and animations and shuts the audio engine down. |
 
-Only one `Engine` should exist. Don't copy or move it.
+Only one `Engine` should exist. Copying or moving it isn't allowed, though creating a new one can make your game have bugs. More specifically, objects created before the creation of the new engine will have their data stored in the old engine **but still try to communicate with the new engine**, leading to sync issues.
 
 ### Frame
 
-| Member | Description |
-|---|---|
-| `void ExecuteFrame()` | Runs one full frame: movement, collisions, `BeginDrawing()`, animation advance, rendering, `EndDrawing()`. Call once per loop iteration. |
+The function signature is:
+```cpp
+void ExecuteFrame();
+```
+
+The function runs one full frame, which includes:
+* Running object update functions
+* Updating dynamic object positions (using their velocities)
+* Running collisions and calling object collision callbacks
+* Rendering all objects
 
 ### Sounds
 
@@ -88,6 +95,8 @@ Only one `Engine` should exist. Don't copy or move it.
 | `void PlaySoundEffect(const std::string& name, float volume = 100.0f)` | Plays the next instance in the pool, restarting it. `volume` is a percentage (100 = normal). Throws if `name` isn't loaded. |
 | `void StopSound(const std::string& name)` | Stops all instances of the sound. Unknown names are ignored. |
 | `void ClearSounds()` | Unloads all sounds. Called automatically by the destructor. |
+
+> In `LoadSound(...)`, the 'maxConcurrentInstances' parameter represents the number of instances of the sound that can be playing at the same time. Once the limit has been reached, the first instance restarts and plays again. Setting it to `1` results in not being able to play is more than once without it restarting.
 
 ### Animations
 
@@ -113,7 +122,22 @@ A handle to one object stored in the engine. Subclass it to attach behavior.
 GameObject(ObjectCreationData& creationData);
 ```
 
-Registers the object with the active engine. The `Engine` must exist first.
+It takes the parameter of a struct:
+```cpp
+// Object's starting values, can be changed
+struct ObjectCreationData {
+	const ObjectType type = ObjectType::Dynamic; // Object type
+	const vec2 position = { 0, 0 }; // Position
+	const vec2 velocity = { 0, 0 }; // Velocity
+	const uint32_t frameNumber = 0; // Frame Number 
+	const std::string animationName{ }; // Animation Name
+};
+```
+
+> Note that when creating a static object, setting the velocity isn't required as it isn't used.
+
+Automatically registers the object and cleans itself up on destruction with the active engine. The `Engine` must exist first or else the object will throw an error.
+
 
 ### Position and velocity
 

@@ -122,7 +122,7 @@ struct ObjectCreationData {
 	const ObjectType type = ObjectType::Dynamic;
 	const vec2 position = { 0, 0 };
 	const vec2 velocity = { 0, 0 };
-	const uint32_t frameNumber = UINT32_MAX;
+	const uint32_t frameNumber = 0;
 	const std::string animationName{ };
 };
 
