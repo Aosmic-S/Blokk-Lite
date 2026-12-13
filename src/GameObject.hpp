@@ -25,7 +25,8 @@ private:
 	// The engine that currently owns all the objects. Set by the engine in its constructor
 	inline static Engine* EngineInstance = nullptr; 
 
-	ObjectID ID;
+	ObjectID ID = 0;
+	ObjectID GroupID = 0;
 
 	UpdateFunctionPtr UpdateFunction = nullptr;
 	StaticCollisionFunctionPtr StaticCollisionFunction = nullptr;
@@ -59,6 +60,33 @@ public:
 			EngineInstance->AddDynamicObject(creationData, this);
 			Data = &EngineInstance->m_DynamicData;
 		}
+	}
+
+
+	[[nodiscard]] inline const std::string& GetGroup() const {
+		return *EngineInstance->m_ObjectGroups.at(GroupID);
+	}
+
+
+	void SetGroup(const std::string& group) {
+		uint8_t groupId = 0;
+
+		// Group already exists
+		if (auto it = EngineInstance->m_GroupLookups.find(group); it != EngineInstance->m_GroupLookups.end()) {
+			groupId = it->second;
+		}
+
+		// Group needs to be created
+		else {
+			groupId = EngineInstance->m_GroupCount;
+			EngineInstance->m_ObjectGroups.emplace_back(std::make_unique<std::string>(group));
+			std::string_view stableKey{ *EngineInstance->m_ObjectGroups.back() };
+			EngineInstance->m_GroupLookups.emplace(stableKey, groupId);
+			EngineInstance->m_GroupCount++;
+		}
+
+		// Store group ID on instance
+		GroupID = groupId;
 	}
 
 

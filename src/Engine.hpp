@@ -11,6 +11,9 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <cstdint>
+#include <string>
+#include <string_view>
 
 #include "Types.hpp"
 #include "coordinate_tree.hpp"
@@ -64,6 +67,11 @@ class Engine
 private:
     friend class GameObject<ObjectType::Static>;
     friend class GameObject<ObjectType::Dynamic>;
+
+    // Object groups 
+    uint32_t m_GroupCount = 1;
+    std::vector<std::unique_ptr<std::string>> m_ObjectGroups = { std::make_unique<std::string>("NotSet") };
+    std::unordered_map<std::string_view, uint32_t> m_GroupLookups = { { *m_ObjectGroups[0], 0 } };
 
     // Collisions
     const uint32_t CollisionChunkSize = 1024;
