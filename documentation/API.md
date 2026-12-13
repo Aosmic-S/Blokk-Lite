@@ -175,15 +175,51 @@ Automatically registers the object and cleans itself up on destruction with the 
 ## Function pointer types
 
 ```cpp
-using UpdateFunctionPtr    = void (GameObject::*)(float delta);
-using CollisionFunctionPtr = void (GameObject::*)(GameObject& other);
+template <ObjectType Type>
+	requires RegisteredObjectTypes<Type>
+class GameObject
+{
+
+using UpdateFunctionPtr = void(*)(GameObject<Type>& self, float delta);
+using StaticCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Static>& Object);
+using DynamicCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Dynamic>& Object);
 ```
 
-For a derived class member function, cast when registering:
+The `self` parameter is the object that the function is being called on, allowing the user to access public variables inside the functions without messy templates.
+Defining them:
 
 ```cpp
-SetUpdateFunction(static_cast<UpdateFunctionPtr>(&MyObject::Update));
+void PlayerUpdate(GameObject<ObjectType::Dynamic>& self, float delta) {
+    vec2 pos = self.GetPosition();
+    pos.x += 180.0f * delta;
+    self.SetPosition(pos);
+}
+
+void EnemyUpdate(GameObject<ObjectType::Dynamic>& self, float delta) {
+    self.SetVelocity({ -60.0f, self.GetVelocity().y });
+}
+
+void PlayerHitStatic(GameObject<ObjectType::Dynamic>& self, GameObject<ObjectType::Static>& wall) {
+    self.SetVelocity({ 0.0f, 0.0f });
+}
+
+void PlayerHitDynamic(GameObject<ObjectType::Dynamic>& self, GameObject<ObjectType::Dynamic>& other) {
+    if (other.GetGroup() == "Hazard") {
+        // handle hazard hit
+    }
+}
 ```
+
+And then, setting them:
+```cpp
+player->SetUpdateFunction(PlayerUpdate);
+player->SetStaticCollisionFunction(PlayerHitStatic);
+player->SetDynamicCollisionFunction(PlayerHitDynamic);
+
+enemy->SetUpdateFunction(EnemyUpdate);
+```
+
+> Note that **static objects can't have static collision functions set** because static objects can't collide with eachother.
 
 ---
 

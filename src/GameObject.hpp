@@ -16,10 +16,9 @@ template <ObjectType Type>
 class GameObject
 {
 
-using UpdateFunctionPtr = void(GameObject<Type>::*)(float delta);
-using StaticCollisionFunctionPtr = void(GameObject<Type>::*)(GameObject<ObjectType::Static>& Object);
-using DynamicCollisionFunctionPtr = void(GameObject<Type>::*)(GameObject<ObjectType::Dynamic>& Object);
-using RectHandle = Handle<std::vector<Rect>>;
+using UpdateFunctionPtr = void(*)(GameObject<Type>& self, float delta);
+using StaticCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Static>& Object);
+using DynamicCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Dynamic>& Object);
 
 private:
 	// The engine that currently owns all the objects. Set by the engine in its constructor
@@ -69,7 +68,7 @@ public:
 
 
 	void SetGroup(const std::string& group) {
-		uint8_t groupId = 0;
+		ObjectID groupId = 0;
 
 		// Group already exists
 		if (auto it = EngineInstance->m_GroupLookups.find(group); it != EngineInstance->m_GroupLookups.end()) {
@@ -96,7 +95,7 @@ public:
 		Data->YVelocities[idx] = _vel.y;
 	}
 
-	[[nodiscard]] inline vec2 GetVelocity() {
+	[[nodiscard]] inline vec2 GetVelocity() const {
 		uint32_t idx = GetIdx();
 		return vec2(Data->XVelocities[idx], Data->YVelocities[idx]);
 	}
@@ -112,7 +111,7 @@ public:
 		Data->YPositions[idx] = _pos.y;
 	}
 
-	[[nodiscard]] inline vec2 GetPosition() {
+	[[nodiscard]] inline vec2 GetPosition() const {
 		uint32_t idx = GetIdx();
 		return vec2(Data->XPositions[idx], Data->YPositions[idx]);
 	}
@@ -179,31 +178,25 @@ public:
 
 	void RunStaticCollisionFunction(GameObject<ObjectType::Static>* obj) {
 		if (StaticCollisionFunction != nullptr) {
-			(this->*StaticCollisionFunction)(*obj);
+			StaticCollisionFunction(*this, *obj);
 		}
 	}
 
 	void RunDynamicCollisionFunction(GameObject<ObjectType::Dynamic>* obj) {
 		if (DynamicCollisionFunction != nullptr) {
-			(this->*DynamicCollisionFunction)(*obj);
-		}
-	}
-
-	void RunStaticCollisionFunction(GameObject<ObjectType::Static>& obj) {
-		if (StaticCollisionFunction != nullptr) {
-			(this->*StaticCollisionFunction)(obj);
+			DynamicCollisionFunction(*this, *obj);
 		}
 	}
 
 	void RunUpdateFunction(float delta) {
 		if (UpdateFunction != nullptr) {
-			(this->*UpdateFunction)(delta);
+			UpdateFunction(*this, delta);
 		}
 	}
 
 	// Helpers ---------------------------------------------------
 
-	[[nodiscard]] inline uint32_t GetIdx() {
+	[[nodiscard]] inline uint32_t GetIdx() const {
 		if constexpr (Type == ObjectType::Static)
 			return EngineInstance->m_StaticObjectLocations[ID].idx;
 		else if constexpr (Type == ObjectType::Dynamic) {
@@ -211,7 +204,7 @@ public:
 		}
 	}
 	
-	[[nodiscard]] inline ObjectType GetType() {
+	[[nodiscard]] inline ObjectType GetType() const {
 		return Type;
 	}
 };
