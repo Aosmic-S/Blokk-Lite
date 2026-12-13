@@ -37,8 +37,44 @@ public:
 	friend class Engine;
 	AnyData CustomData = nullptr;
 
-	// Delete Copy Constructor & Copy Assignment
-	GameObject(const GameObject&) = delete;
+	// Copy Constructor & Copy Assignment
+	GameObject(const GameObject<Type>& other) {
+		if (EngineInstance == nullptr) {
+			throw std::runtime_error("Blokk Error: Engine not created before copying GameObject");
+		}
+
+		// Set Data pointer first so GetPosition(), GetVelocity(), and GetFrameNumber() work
+		if constexpr (Type == ObjectType::Static) {
+			Data = &EngineInstance->m_StaticData;
+			ObjectCreationData creationData{
+				ObjectType::Static,
+				other.GetPosition(),
+				other.GetVelocity(),
+				other.GetFrameNumber(),
+				""
+			};
+			EngineInstance->AddStaticObject(creationData, this);
+			SetAnimation();
+		}
+		else if constexpr (Type == ObjectType::Dynamic) {
+			Data = &EngineInstance->m_DynamicData;
+			ObjectCreationData creationData{
+				ObjectType::Dynamic,
+				other.GetPosition(),
+				other.GetVelocity(),
+				other.GetFrameNumber(),
+				""
+			};
+			EngineInstance->AddDynamicObject(creationData, this);
+			SetAnimation(other.GetAnimationIndex()); // Set animation
+		}
+
+		// Copy group and callbacks onto the new object (*this)
+		GroupID = other.GroupID;
+		UpdateFunction = other.UpdateFunction;
+		StaticCollisionFunction = other.StaticCollisionFunction;
+		DynamicCollisionFunction = other.DynamicCollisionFunction;
+	}
 	GameObject& operator=(const GameObject&) = delete;
 
 	// Delete Move Constructor & Move Assignment
@@ -105,6 +141,10 @@ public:
 		// Store group ID on instance
 		GroupID = groupId;
 	}
+	void SetGroup(const uint32_t groupId) {
+		// Store group ID on instance
+		GroupID = groupId;
+	}
 
 
 	inline void SetVelocity(const vec2 _vel) {
@@ -153,8 +193,11 @@ public:
 
 	// Sets the frame of the current animation. Does nothing if the frame doesn't exist in the current animation
 	// (or if the object has no animation yet)
-	void SetFrameNumber(uint32_t num) {
+	inline void SetFrameNumber(uint32_t num) {
 		Data->FrameNumbers[GetIdx()] = num;
+	}
+	[[nodiscard]] inline uint32_t GetFrameNumber() const {
+		return Data->FrameNumbers[GetIdx()];
 	}
 
 	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation)
@@ -173,6 +216,18 @@ public:
 		// If the current frame doesn't exist in the new animation, go back to the first one
 		if (frameNumber >= EngineInstance->GetAnimationFrameCount(animationIndex))
 			frameNumber = 0;
+	}
+	void SetAnimation(const uint32_t idx) 
+	{
+		Data->AnimationNumbers[GetIdx()] = idx;
+		uint32_t& frameNumber = Data->FrameNumbers[GetIdx()];
+
+		// If the current frame doesn't exist in the new animation, go back to the first one
+		if (frameNumber >= EngineInstance->GetAnimationFrameCount(idx))
+			frameNumber = 0;
+	}
+	[[nodiscard]] inline uint32_t GetAnimationIndex() {
+		return Data->AnimationNumbers[GetIdx];
 	}
 
 	// Custom functions -------------------------------------------
