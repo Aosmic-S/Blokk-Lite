@@ -127,6 +127,62 @@ struct ObjectCreationData {
 };
 
 
+struct AnyData {
+	void* data = nullptr;
+	void (*deleter)(void*) = nullptr;
+
+	AnyData() = default;
+	AnyData(const AnyData&) = delete;
+	AnyData& operator=(const AnyData&) = delete;
+
+	AnyData(AnyData&& other) noexcept
+		: data(other.data), deleter(other.deleter) {
+		other.data = nullptr;
+		other.deleter = nullptr;
+	}
+
+	AnyData& operator=(AnyData&& other) noexcept {
+		if (this != &other) {
+			Clear();
+			data = other.data;
+			deleter = other.deleter;
+			other.data = nullptr;
+			other.deleter = nullptr;
+		}
+		return *this;
+	}
+
+	// Auto cleans up memory
+	~AnyData() {
+		Clear();
+	}
+
+	// Set the data
+	template <typename T>
+	void Set(const T& value) {
+		Clear();
+		data = new T(value);
+		deleter = [](void* ptr) {
+			delete static_cast<T*>(ptr);
+		};
+	}
+
+	// Get the data
+	template <typename T>
+	[[nodiscard]] T* Get() const {
+		return static_cast<T*>(data);
+	}
+
+	// Clear the data
+	void Clear() {
+		if (data != nullptr && deleter != nullptr)
+			deleter(data);
+		data = nullptr;
+		deleter = nullptr;
+	}
+};
+
+
 template <ObjectType Type>
 concept RegisteredObjectTypes = Type == ObjectType::Dynamic || Type == ObjectType::Static;
 

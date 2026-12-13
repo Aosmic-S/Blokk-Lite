@@ -35,7 +35,7 @@ private:
 
 public:
 	friend class Engine;
-
+	AnyData CustomData = nullptr;
 
 	// Delete Copy Constructor & Copy Assignment
 	GameObject(const GameObject&) = delete;
@@ -62,10 +62,28 @@ public:
 	}
 
 
+	// Custom data -----------------------------
+
+	template <typename T>
+	inline void SetCustomData(const T& _data) {
+		CustomData.Set<T>(_data);
+	}
+
+	template <typename T>
+	[[nodiscard]] inline T* GetCustomData() const {
+		return CustomData.Get<T>();
+	}
+
+	template <typename T>
+	inline void DeleteCustomData() {
+		CustomData.Clear();
+	}
+
+	// Built-in properties --------------------------------
+
 	[[nodiscard]] inline const std::string& GetGroup() const {
 		return *EngineInstance->m_ObjectGroups.at(GroupID);
 	}
-
 
 	void SetGroup(const std::string& group) {
 		ObjectID groupId = 0;

@@ -163,16 +163,14 @@ Automatically registers the object and cleans itself up on destruction with the 
 | `void SetAnimation(const std::string& name)` | Selects an animation by name. Throws `std::runtime_error` if it doesn't exist. Resets to frame 0 if the current frame is out of range. |
 | `void SetFrameNumber(uint32_t num)` | Sets the frame. Ignored if the frame doesn't exist in the current animation. |
 
-### Update callback
-
-| Member | Description |
-|---|---|
-| `void SetUpdateFunction(UpdateFunctionPtr func)` | Sets a per-frame callback receiving the delta time in seconds. Pass `nullptr` to clear. |
-| `void RunUpdateFunction(float delta)` | Called by the engine. |
-
 ---
 
-## Function pointer types
+### User-defined callbacks
+
+There are 3 object callbacks the user can define:
+* Update - Runs every frame
+* StaticCollision - Runs when colliding with a static object
+* DynamicCollision - Runs when colliding with a dynamic object
 
 ```cpp
 template <ObjectType Type>
@@ -220,6 +218,28 @@ enemy->SetUpdateFunction(EnemyUpdate);
 ```
 
 > Note that **static objects can't have static collision functions set** because static objects can't collide with eachother.
+
+### Custom Data
+
+GameObjects have the ability to store custom data. 
+Store data using:
+```cpp
+template <typename T>
+inline void SetCustomData(const T& _data)
+```
+
+Retrieve data using:
+```cpp
+template <typename T>
+[[nodiscard]] inline T* GetCustomData() const;
+```
+
+And delete data (optional) using:
+```cpp
+template <typename T>
+inline void DeleteCustomData();
+```
+> Note: The GameObject automatically deletes the data when it is destroyed.
 
 ---
 
